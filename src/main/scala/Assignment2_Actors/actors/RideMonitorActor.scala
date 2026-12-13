@@ -4,6 +4,11 @@ import Assignment2_Actors.domain_objects.*
 import akka.actor.typed.Behavior
 import akka.actor.typed.scaladsl.Behaviors
 
+/**
+  * The RideMonitorActor monitors all completed rides: when a ride completes, it receives a message and 
+  * stores the ride in its domain object. Upon request, the RideMonitorActor can also reply to LogRequests 
+  * (total rides and total sales)
+  */
 object RideMonitorActor: 
 
     sealed trait MonitorCommand

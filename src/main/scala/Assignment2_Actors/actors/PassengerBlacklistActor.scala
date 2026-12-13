@@ -5,6 +5,10 @@ import akka.actor.typed.Behavior
 import akka.actor.typed.scaladsl.Behaviors
 import akka.actor.typed.ActorRef
 
+/**
+  * The PassengerBlacklistActor simply checks its internal passenger blacklist and replies to the 
+  * dispatcher with its result. It has no changing state: the blacklist is provided upon creation and never changes.
+  */
 object PassengerBlacklistActor:
 
     sealed trait BlacklistCommand

@@ -6,6 +6,11 @@ import akka.actor.typed.ActorRef
 import akka.actor.typed.scaladsl.Behaviors
 import akka.actor.typed.Behavior
 
+/**
+  * The bank actor is responsible for holding internal bank state in its domain object. 
+  * Upon request, it transfers money from one account to another and replies to the dispatcher, letting it 
+  * know whether the transfer was successful or not.
+  */
 object BankActor: 
 
     sealed trait BankCommand

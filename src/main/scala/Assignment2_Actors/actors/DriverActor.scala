@@ -9,7 +9,10 @@ import akka.actor.typed.scaladsl.Behaviors
 import Assignment2_Actors.actors.DispatcherActor.DriverAccepted
 import Assignment2_Actors.actors.DispatcherActor.DriverRejected
 
-
+/**
+  * The DriverActor can accept or reject rides based on previously defined rules (acceptOffer).
+  * It replies to the dispatcher with its response.
+  */
 object DriverActor: 
 
     sealed trait DriverCommand

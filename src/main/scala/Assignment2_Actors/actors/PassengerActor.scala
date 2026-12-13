@@ -6,9 +6,12 @@ import akka.actor.typed.scaladsl.Behaviors
 import akka.actor.typed.scaladsl.ActorContext
 import Assignment2_Actors.actors.DispatcherActor.DispatcherCommand
 
+/**
+  * The PassengerActor can initiate a ride request to the dispatcher upon receiving a RequestRide message itself.
+  * It also receives responses from the dispatcher about its requested rides and logs the outcomes.
+  */
 object PassengerActor: 
 
-    // Defining all the commands/messages that this actor will accept
     sealed trait Command 
 
     final case class RequestRide(
