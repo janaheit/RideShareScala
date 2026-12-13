@@ -150,7 +150,7 @@ object DispatcherActor:
                             context.log.error("Something went wrong in getting the pending request after payment reply. Reason {}", reason)
                             Behaviors.same
                         case Right(ride) =>
-                            context.log.info("Payment {} for ride {}", if paid then "successful" else "failed", ride)
+                            context.log.info("Payment {} for ride {}: {} Euros", if paid then "successful" else "failed", ride.id, cost)
                             // passenger and driver have to be marked available
                             state.endRide(ride) match 
                                 case Left(reason) => 
