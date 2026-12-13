@@ -1,0 +1,6 @@
+**/target/
+.metals/
+.bsp/
+.bloop/
+*.semanticdb
+.vscode/
