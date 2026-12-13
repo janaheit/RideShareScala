@@ -8,6 +8,7 @@ import akka.actor.typed.scaladsl.ActorContext
 import scala.concurrent.duration.DurationInt
 import Assignment2_Actors.actors.PassengerActor.RideRejected
 import Assignment2_Actors.actors.BankActor.PaymentRequested
+import Assignment2_Actors.actors.DriverActor.RideCompleted
 
 
 object DispatcherActor: 
@@ -109,7 +110,7 @@ object DispatcherActor:
         
                 case DriverRejected(ride) => 
                     context.log.info("Rejection arrived from driver {}, checking other drivers' availability", ride.driver)
-                    state.rejectRideForDriver(ride.id, ride.driver.get.id) match
+                    state.rejectRideForDriver(ride) match
                         case Left(reason) => 
                             context.log.error("Ride request {} from passenger {} failed, informing passenger. Reason: {}.", ride.id, ride.passenger.id, reason)
                             val replyTo = passengerActorsByRideId.get(ride.id).get
@@ -157,11 +158,15 @@ object DispatcherActor:
                                     context.log.error("Something went wrong in ride completion, {}", reason)
                                     Behaviors.same
                                 case Right(updatedState) => 
+                                    context.log.info("Ride {} completed. Sending info to monitorService and passenger")
                                     rideMonitor ! RideMonitorActor.RideCompleted(ride, cost, paid)
+                                    val passengerActor = passengerActorsByRideId.get(ride.id).get
+                                    passengerActor ! PassengerActor.RideCompleted(ride, cost, paid)
+                                    val driverActor = driverActorsById.get(ride.driver.get.id).get 
+                                    driverActor ! DriverActor.RideCompleted()
                                     // remove ride from passengerActorsByRideId
                                     runningUber(updatedState, driverActorsById, passengerActorsByRideId = passengerActorsByRideId.removed(ride.id), rideMonitor, blacklist, bank, pricingService)
                 }
-                    
 
     private def pickAndReserveDriverAndOfferRideToDriver(
         state: DispatchState, driverActorsById: Map[DriverId, ActorRef[DriverActor.DriverCommand]], 
@@ -182,5 +187,6 @@ object DispatcherActor:
             case Right((rideFinal, finalState)) =>
                 context.log.info("Closest driver located. Ride {} will be offered to driver {}", rideFinal.id, rideFinal.driver.get.id)
                 // todo too many optionals 
-                driverActorsById.get(rideFinal.driver.get.id).get ! DriverActor.OfferRequest(rideFinal, context.self)
+                var driverActor = driverActorsById.get(rideFinal.driver.get.id).get 
+                driverActor ! DriverActor.OfferRequest(rideFinal, context.self)
                 runningUber(finalState, driverActorsById, passengerActorsByRideId, rideMonitor, blacklist, bank, pricingService)

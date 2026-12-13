@@ -52,8 +52,13 @@ final case class DispatchState(
                 driver.reserveDriver() match 
                     case Left(reason) => Left("Driver could not be reserved")
                     case Right(driver) => 
-                        val rideCopy = ride.copy(driver=Some(driver))
-                        Right(rideCopy, copy(drivers= drivers.map(d => if d.id == driver.id then driver else d)))
+                        val updatedRide = ride.copy(driver=Some(driver))
+                        Right(
+                            updatedRide, 
+                            copy(
+                                drivers= drivers.map(d => if d.id == driver.id then driver else d),
+                                pendingRequests = pendingRequests.updated(updatedRide.passenger, updatedRide)
+                                ))
             case None => Left("No driver available")
 
     def markPassengerAvailable(passenger: Passenger): DispatchState =
@@ -88,21 +93,34 @@ final case class DispatchState(
                             case Right(updatedRide) => Right(copy(drivers = updatedDrivers, pendingRequests = pendingRequests.updated(passenger, updatedRide)))
                     
 
-    def rejectRideForDriver(rideId: RideId, driverId: DriverId): Either[String, DispatchState] =
+    def rejectRideForDriver(ride: Ride): Either[String, DispatchState] =
+        val driverId = ride.driver.get.id
         val updatedRejectedDrivers = rejectedDriversForRide.updated(
-            rideId,
-            rejectedDriversForRide.getOrElse(rideId, List.empty) :+ driverId
+            ride.id,
+            rejectedDriversForRide.getOrElse(ride.id, List.empty) :+ driverId
         )
+      
+        pendingRequests.get(ride.passenger) match
+            case Some(currentRide) 
+                if currentRide.id == ride.id && currentRide.driver.exists(_.id == driverId) => 
+                    // remove driver from pending requests
+                    val updatedPendingRequests = pendingRequests.updated(ride.passenger, currentRide.copy(driver=None))
 
-        drivers.find(_.id == driverId) match
-            case Some(driver) =>
-                driver.rejectRide().map { updatedDriver =>
-                    copy(
-                        rejectedDriversForRide = updatedRejectedDrivers,
-                        drivers = drivers.map(d =>
-                            if d.id == driverId then updatedDriver else d
-                        )
-                    )
-                }
-            case None =>
-                Left(s"No driver found in the registry with id $driverId")
+                    drivers.find(_.id == driverId) match
+                        case Some(driver) =>
+                            driver.rejectRide().map { updatedDriver =>
+                                copy(
+                                    pendingRequests = updatedPendingRequests,
+                                    rejectedDriversForRide = updatedRejectedDrivers,
+                                    drivers = drivers.map(d =>
+                                        if d.id == driverId then updatedDriver else d
+                                    )
+                                )
+                            }
+                        case None =>
+                            Left(s"No driver found in the registry with id $driverId")
+            case None => 
+                Left("ride for passenger does not exist")
+            case _ =>
+                Left(s"ride $ride.id no longer matches with state")
+            

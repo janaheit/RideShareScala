@@ -32,7 +32,7 @@ final case class Driver(id: DriverId, availability: DriverAvailability, location
 
     def completeRide(): Either[String, Driver] =
         if (availability == DriverAvailability.OnRide) then 
-            Right(copy(availability = DriverAvailability.OnRide))
+            Right(copy(availability = DriverAvailability.Available))
         else
             Left(s"The driver ${id} was not riding, so ride cannot be completed")
      

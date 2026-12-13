@@ -23,6 +23,8 @@ object DriverActor:
 
     ) extends DriverCommand
 
+    final case class RideCompleted() extends DriverCommand
+
     def apply(
         driver: Driver,
         acceptOffer: Ride => Boolean
@@ -32,6 +34,14 @@ object DriverActor:
     private def driving(driver: Driver, acceptOffer: Ride => Boolean) : Behavior[DriverCommand] =
         Behaviors.receive { (context, message) => 
             message match
+                case RideCompleted() => 
+                    driver.completeRide() match
+                        case Left(reason) => 
+                            context.log.error("Driver could not complete its ride: {}", reason)
+                            Behaviors.same
+                        case Right(updatedDriver) =>
+                            context.log.info("Made driver available for future requests")
+                            driving(updatedDriver, acceptOffer)
                 case OfferRequest(ride, replyTo) => 
                     context.log.info("Ride offer arrived for ride {} with passenger {}, starting process", ride.id, ride.passenger)
                     // means the driver was reserved through dispatcher 
@@ -57,7 +67,7 @@ object DriverActor:
                                         context.log.error("Ride could not be rejected, because {}", reason)
                                         Behaviors.same
                                     case Right(finalDriver) =>
-                                        val updatedRide = ride.copy(driver = None)
+                                        val updatedRide = ride.copy(driver = Some(finalDriver))
                                         context.log.info("Rejecting offer for ride {} with passenger {}", updatedRide.id, updatedRide.passenger.id)
                                         replyTo ! DriverRejected(updatedRide)
                                         driving(finalDriver, acceptOffer)        
