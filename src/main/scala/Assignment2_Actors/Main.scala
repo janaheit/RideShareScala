@@ -112,96 +112,74 @@ object SimulationSetup:
                 PassengerActor.RequestRide(firstPickup, firstDropoff, dispatcher)
             )
 
-            // This simulation has no unanswered-offer timeout: a missing driver reply leaves the
-            // request pending and the reserved driver unavailable, matching DispatcherActor's behavior.
-            // See the separate one-driver dispatcher scenario below for a no-driver-available rejection.
-            val contentionDriver = Driver(DriverId(20), DriverAvailability.Available, Location(50.0, 50.0))
-            val contentionDriverActor = context.spawn(
-                DriverActor(contentionDriver, _ => true),
-                "contention-driver"
+            // Scenario 5 setup: gets a different setup in order to demonstrate how multiple passengers
+            // are competing for one driver
+            val scenario5Driver = Driver(DriverId(20), DriverAvailability.Available, Location(50.0, 50.0))
+            val scenario5DriverActor = context.spawn(
+                DriverActor(scenario5Driver, _ => true),
+                "scenario-5-driver"
             )
-            val contentionPassenger1Details = Passenger(20)
-            val contentionPassenger2Details = Passenger(21)
-            val contentionPassenger1 = context.spawn(
-                PassengerActor(contentionPassenger1Details),
-                "contention-passenger-1"
+            val scenario5Passenger1Details = Passenger(20)
+            val scenario5Passenger2Details = Passenger(21)
+            val scenario5Passenger1 = context.spawn(
+                PassengerActor(scenario5Passenger1Details),
+                "scenario-5-passenger-1"
             )
-            val contentionPassenger2 = context.spawn(
-                PassengerActor(contentionPassenger2Details),
-                "contention-passenger-2"
+            val scenario5Passenger2 = context.spawn(
+                PassengerActor(scenario5Passenger2Details),
+                "scenario-5-passenger-2"
             )
-            val contentionRideMonitor = context.spawn(RideMonitorActor(), "contention-ride-monitor")
-            val contentionBlacklist = context.spawn(
+            val scenario5RideMonitor = context.spawn(RideMonitorActor(), "scenario-5-ride-monitor")
+            val scenario5Blacklist = context.spawn(
                 PassengerBlacklistActor(Set.empty),
-                "contention-blacklist"
+                "scenario-5-blacklist"
             )
-            val contentionAccounts = Map(
-                AccountId.PassengerAccount(contentionPassenger1Details) ->
-                    Account(AccountId.PassengerAccount(contentionPassenger1Details), 10.0),
-                AccountId.PassengerAccount(contentionPassenger2Details) ->
-                    Account(AccountId.PassengerAccount(contentionPassenger2Details), 10.0),
-                AccountId.DriverAccount(contentionDriver.id) ->
-                    Account(AccountId.DriverAccount(contentionDriver.id), 0.0)
+            val scenario5Accounts = Map(
+                AccountId.PassengerAccount(scenario5Passenger1Details) ->
+                    Account(AccountId.PassengerAccount(scenario5Passenger1Details), 10.0),
+                AccountId.PassengerAccount(scenario5Passenger2Details) ->
+                    Account(AccountId.PassengerAccount(scenario5Passenger2Details), 10.0),
+                AccountId.DriverAccount(scenario5Driver.id) ->
+                    Account(AccountId.DriverAccount(scenario5Driver.id), 0.0)
             )
-            val contentionBank = context.spawn(BankActor(contentionAccounts), "contention-bank")
-            val contentionPricing = context.spawn(PricingServiceActor(), "contention-pricing")
-            val contentionDispatcher = context.spawn(
+            val scenario5Bank = context.spawn(BankActor(scenario5Accounts), "scenario-5-bank")
+            val scenario5Pricing = context.spawn(PricingServiceActor(), "scenario-5-pricing")
+            val scenario5Dispatcher = context.spawn(
                 DispatcherActor(
-                    List(contentionDriver),
-                    Map(contentionDriver.id -> contentionDriverActor),
+                    List(scenario5Driver),
+                    Map(scenario5Driver.id -> scenario5DriverActor),
                     Map.empty,
-                    contentionRideMonitor,
-                    contentionBlacklist,
-                    contentionBank,
-                    contentionPricing
+                    scenario5RideMonitor,
+                    scenario5Blacklist,
+                    scenario5Bank,
+                    scenario5Pricing
                 ),
-                "contention-dispatcher"
+                "scenario-5-dispatcher"
             )
 
             // Scenario 5: both eligible passengers request at once, but only one driver exists.
             // The first request reserves the driver; the other must receive "No driver available".
             context.log.info("Scenario 5 scheduled: two passengers compete for one driver")
-            val contentionStarter = context.spawn(
-                ConcurrentRequestStarter(
-                    contentionDispatcher,
-                    contentionPassenger1Details,
-                    contentionPassenger1,
-                    contentionPassenger2Details,
-                    contentionPassenger2
-                ),
-                "contention-request-starter"
+            val scenario5Pickup = Location(50.0, 50.0)
+            val scenario5Dropoff = Location(54.0, 50.0)
+            context.scheduleOnce(
+                100.millis,
+                scenario5Passenger1,
+                PassengerActor.RequestRide(scenario5Pickup, scenario5Dropoff, scenario5Dispatcher)
             )
-            context.scheduleOnce(100.millis, contentionStarter, ConcurrentRequestStarter.Start)
+            context.scheduleOnce(
+                100.millis,
+                scenario5Passenger2,
+                PassengerActor.RequestRide(scenario5Pickup, scenario5Dropoff, scenario5Dispatcher)
+            )
 
             // Both dispatchers should finish their rides before printing monitoring summaries.
             context.scheduleOnce(3.seconds, rideMonitor, RideMonitorActor.LogTotalRides())
             context.scheduleOnce(3.seconds, rideMonitor, RideMonitorActor.LogTotalSales())
-            context.scheduleOnce(1.second, contentionRideMonitor, RideMonitorActor.LogTotalRides())
-            context.scheduleOnce(1.second, contentionRideMonitor, RideMonitorActor.LogTotalSales())
+            context.scheduleOnce(1.second, scenario5RideMonitor, RideMonitorActor.LogTotalRides())
+            context.scheduleOnce(1.second, scenario5RideMonitor, RideMonitorActor.LogTotalSales())
 
             Behaviors.empty
-        }
-
-// Sends a pair of overlapping dispatcher requests from one actor turn to make the one-driver
-// contention scenario repeatable. Passenger actors remain the reply recipients.
-private object ConcurrentRequestStarter:
-    sealed trait Command
-    case object Start extends Command
-
-    def apply(
-        dispatcher: ActorRef[DispatcherActor.DispatcherCommand],
-        firstPassenger: Passenger,
-        firstReplyTo: ActorRef[PassengerActor.Command],
-        secondPassenger: Passenger,
-        secondReplyTo: ActorRef[PassengerActor.Command]
-    ): Behavior[Command] =
-        Behaviors.receiveMessage {
-            case Start =>
-                val pickup = Location(50.0, 50.0)
-                val dropoff = Location(54.0, 50.0)
-                dispatcher ! DispatcherActor.RideRequested(firstPassenger, pickup, dropoff, firstReplyTo)
-                dispatcher ! DispatcherActor.RideRequested(secondPassenger, pickup, dropoff, secondReplyTo)
-                Behaviors.stopped
         }
 
 @main
