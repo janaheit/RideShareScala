@@ -34,6 +34,11 @@ object DispatcherActor:
         ride: Ride
     ) extends DispatcherCommand
 
+    final case class PricingReply(
+        ride: Ride,
+        cost: Double
+    ) extends DispatcherCommand
+
     final case class BlacklistReply(
         passenger: Passenger, 
         isBlacklisted: Boolean
@@ -51,16 +56,18 @@ object DispatcherActor:
         passengerActorsByRideId: Map[RideId, ActorRef[PassengerActor.Command]],
         rideMonitor: ActorRef[RideMonitorActor.MonitorCommand], 
         blacklist: ActorRef[PassengerBlacklistActor.BlacklistCommand],
-        bank: ActorRef[BankActor.BankCommand]
+        bank: ActorRef[BankActor.BankCommand],
+        pricingService: ActorRef[PricingServiceActor.PricingCommand]
     ): Behavior[DispatcherCommand] = 
         val initialState = DispatchState(drivers, 1, Map.empty, Map.empty)
-        runningUber(initialState, driverActorsById, passengerActorsByRideId, rideMonitor, blacklist, bank)
+        runningUber(initialState, driverActorsById, passengerActorsByRideId, rideMonitor, blacklist, bank, pricingService)
 
     private def runningUber(state: DispatchState, driverActorsById: Map[DriverId, ActorRef[DriverActor.DriverCommand]],
                             passengerActorsByRideId: Map[RideId, ActorRef[PassengerActor.Command]],
                             rideMonitor: ActorRef[RideMonitorActor.MonitorCommand], 
                             blacklist: ActorRef[PassengerBlacklistActor.BlacklistCommand],
-                            bank: ActorRef[BankActor.BankCommand]) : Behavior[DispatcherCommand] =
+                            bank: ActorRef[BankActor.BankCommand],
+                            pricingService: ActorRef[PricingServiceActor.PricingCommand]) : Behavior[DispatcherCommand] =
         Behaviors.receive { (context, message) => 
             message match
                 case BlacklistReply(passenger, isBlacklisted) => 
@@ -78,10 +85,10 @@ object DispatcherActor:
                                 passengerActor.get ! RideRejected(ride.pickup, ride.dropoff, "This passenger was blacklisted, so they cannot request rides")
                                 val updatedState = state.removePendingRideForPassenger(passenger)
                                 // new behavior: pending ride removed from state and map
-                                runningUber(updatedState, driverActorsById, passengerActorsByRideId = passengerActorsByRideId.removed(ride.id), rideMonitor, blacklist, bank)
+                                runningUber(updatedState, driverActorsById, passengerActorsByRideId = passengerActorsByRideId.removed(ride.id), rideMonitor, blacklist, bank, pricingService)
                             else 
                                 context.log.info("Ride {} processing continues, passenger is not blacklisted", ride.id)
-                                pickAndReserveDriverAndOfferRideToDriver(state, driverActorsById, passengerActorsByRideId, rideMonitor, blacklist, bank, ride, context)
+                                pickAndReserveDriverAndOfferRideToDriver(state, driverActorsById, passengerActorsByRideId, rideMonitor, blacklist, bank, pricingService,ride, context)
 
                 case RideRequested(passenger, pickup, dropoff, replyTo) => 
                     context.log.info("Ride request from passenger {} arrived, starting process", passenger.id)
@@ -98,7 +105,7 @@ object DispatcherActor:
                             val updatedPassengerActorsByRideId = passengerActorsByRideId.updated(ride.id, replyTo)
                             context.log.info("Checking passenger blacklist for passenger {}", passenger)
                             blacklist ! PassengerBlacklistActor.QueryBlacklist(passenger, context.self)
-                            runningUber(updatedState, driverActorsById, updatedPassengerActorsByRideId, rideMonitor, blacklist, bank)
+                            runningUber(updatedState, driverActorsById, updatedPassengerActorsByRideId, rideMonitor, blacklist, bank, pricingService)
         
                 case DriverRejected(ride) => 
                     context.log.info("Rejection arrived from driver {}, checking other drivers' availability", ride.driver)
@@ -108,9 +115,9 @@ object DispatcherActor:
                             val replyTo = passengerActorsByRideId.get(ride.id).get
                             replyTo ! PassengerActor.RideRejected(ride.pickup, ride.dropoff, reason)
                             val updatedPassengerActorsByRideId = passengerActorsByRideId.removed(ride.id)
-                            runningUber(state.removePendingRideForPassenger(ride.passenger), driverActorsById, updatedPassengerActorsByRideId, rideMonitor, blacklist, bank)
+                            runningUber(state.removePendingRideForPassenger(ride.passenger), driverActorsById, updatedPassengerActorsByRideId, rideMonitor, blacklist, bank, pricingService)
                         case Right(newState) => 
-                            pickAndReserveDriverAndOfferRideToDriver(newState, driverActorsById, passengerActorsByRideId, rideMonitor,blacklist, bank, ride, context)
+                            pickAndReserveDriverAndOfferRideToDriver(newState, driverActorsById, passengerActorsByRideId, rideMonitor,blacklist, bank, pricingService, ride, context)
                 case DriverAccepted(ride) => 
                     context.log.info("Driver accepted ride {}, starting ride", ride)
                     state.startRideOfPassengerWithDriver(ride.passenger, ride.driver.get.id) match
@@ -121,18 +128,22 @@ object DispatcherActor:
                             // NOTE: 300 milliseconds every ride!!! 
                             val duration = 300.millis
                             context.scheduleOnce(duration, context.self, RideEnded(ride))
-                            runningUber(updatedState, driverActorsById, passengerActorsByRideId, rideMonitor, blacklist, bank)
+                            runningUber(updatedState, driverActorsById, passengerActorsByRideId, rideMonitor, blacklist, bank, pricingService)
                 case RideEnded(ride) => 
-                    // request payment to bank
-                    context.log.info("{} ended. Calling bank for payment", ride)
+                    // request pricing from pricing service
+                    context.log.info("{} ended. Calling pricing service for fare", ride)
+                    pricingService ! PricingServiceActor.PricingRequested(ride, context.self)
+                    Behaviors.same
+                case PricingReply(ride, cost) => 
+                    context.log.info("Got fare for ride {}: {}", ride.id, cost)
                     state.getPendingRequestFor(ride.passenger) match
                         case Left(reason) =>
                             context.log.error("Something went wrong in getting pending request for {} after ride ended", ride)
                             Behaviors.same 
                         case Right(updatedRide) =>
-                            // todo hardcode payment here  before calling pricing service
-                            bank ! PaymentRequested(updatedRide.passenger, updatedRide.driver.get.id, updatedRide.id, 10.0, context.self)
-                            Behaviors.same        
+                            context.log.info("Calling payment service for ride {}", ride.id, cost)
+                            bank ! PaymentRequested(updatedRide.passenger, updatedRide.driver.get.id, updatedRide.id, cost, context.self)
+                            Behaviors.same   
                 case PaymentReply(passenger, cost, paid) =>
                     state.getPendingRequestFor(passenger) match
                         case Left(reason) => 
@@ -148,7 +159,7 @@ object DispatcherActor:
                                 case Right(updatedState) => 
                                     rideMonitor ! RideMonitorActor.RideCompleted(ride, cost, paid)
                                     // remove ride from passengerActorsByRideId
-                                    runningUber(updatedState, driverActorsById, passengerActorsByRideId = passengerActorsByRideId.removed(ride.id), rideMonitor, blacklist, bank)
+                                    runningUber(updatedState, driverActorsById, passengerActorsByRideId = passengerActorsByRideId.removed(ride.id), rideMonitor, blacklist, bank, pricingService)
                 }
                     
 
@@ -158,6 +169,7 @@ object DispatcherActor:
         rideMonitor: ActorRef[RideMonitorActor.MonitorCommand],
         blacklist: ActorRef[PassengerBlacklistActor.BlacklistCommand],
         bank: ActorRef[BankActor.BankCommand],
+        pricingService: ActorRef[PricingServiceActor.PricingCommand],
         ride: Ride, context: ActorContext[DispatcherCommand]) : Behavior[DispatcherCommand] =
         context.log.info("Finding closest driver for ride {}", ride.id)
         state.reserveClosestDriver(ride) match
@@ -166,9 +178,9 @@ object DispatcherActor:
                 val replyTo = passengerActorsByRideId.get(ride.id).get
                 replyTo ! PassengerActor.RideRejected(ride.pickup, ride.dropoff, reason)
                 val updatedPassengerActorsByRideId = passengerActorsByRideId.removed(ride.id)
-                runningUber(state.markPassengerAvailable(ride.passenger), driverActorsById, updatedPassengerActorsByRideId, rideMonitor, blacklist, bank)
+                runningUber(state.markPassengerAvailable(ride.passenger), driverActorsById, updatedPassengerActorsByRideId, rideMonitor, blacklist, bank, pricingService)
             case Right((rideFinal, finalState)) =>
                 context.log.info("Closest driver located. Ride {} will be offered to driver {}", rideFinal.id, rideFinal.driver.get.id)
                 // todo too many optionals 
                 driverActorsById.get(rideFinal.driver.get.id).get ! DriverActor.OfferRequest(rideFinal, context.self)
-                runningUber(finalState, driverActorsById, passengerActorsByRideId, rideMonitor, blacklist, bank)
+                runningUber(finalState, driverActorsById, passengerActorsByRideId, rideMonitor, blacklist, bank, pricingService)

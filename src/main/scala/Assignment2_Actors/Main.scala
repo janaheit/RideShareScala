@@ -20,20 +20,37 @@ object SimulationSetup:
                         if ride.id == RideId(1) then false else true
                 ), "driver-1")
 
-            val passenger1 = context.spawn(PassengerActor(Passenger(1)), "passenger-1")
+            // far away but available
+            val driver2 = Driver(DriverId(2), DriverAvailability.Available, Location(1000, 1000))
+            val driverActor2 = context.spawn(DriverActor(driver2, (ride) => 
+                        if ride.id == RideId(3) then true else false
+                ), "driver-2")
 
+            val passenger1 = context.spawn(PassengerActor(Passenger(1)), "passenger-1")
+            val passenger2 = context.spawn(PassengerActor(Passenger(2)), "passenger-2")
             
-            val initialDrivers = List(driver1)
-            val driverMap: Map[DriverId, ActorRef[DriverActor.DriverCommand]]= Map((DriverId(1), driverActor1))
+            val initialDrivers = List(driver1, driver2)
+            val driverMap: Map[DriverId, ActorRef[DriverActor.DriverCommand]]= 
+                Map(
+                    (DriverId(1), driverActor1),
+                    (DriverId(2), driverActor2),
+                    )
             val rideMonitor = context.spawn(RideMonitorActor(), "rideMonitor")
             val blacklist = context.spawn(PassengerBlacklistActor(Set.empty), "blacklist")
             val accounts = Map(
-                (AccountId.PassengerAccount(Passenger(1)), Account(AccountId.PassengerAccount(Passenger(1)), 100.0)),
-                (AccountId.DriverAccount(DriverId(1)), Account(AccountId.DriverAccount(DriverId(1)), 0.0))
+                // passenger can pay
+                (AccountId.PassengerAccount(Passenger(1)), Account(AccountId.PassengerAccount(Passenger(1)), 10.0)),
+                (AccountId.DriverAccount(DriverId(1)), Account(AccountId.DriverAccount(DriverId(1)), 0.0)),
+
+                // passenger without money 
+                (AccountId.PassengerAccount(Passenger(2)), Account(AccountId.PassengerAccount(Passenger(2)), 0.0)),
+                (AccountId.DriverAccount(DriverId(2)), Account(AccountId.DriverAccount(DriverId(2)), 0.0))
+            
             )
             val bank = context.spawn(BankActor(accounts), "bank")
+            val pricingService = context.spawn(PricingServiceActor(), "pricingService")
             
-            val dispatcher = context.spawn(DispatcherActor(initialDrivers, driverMap, Map.empty, rideMonitor, blacklist, bank), "dispatcher")
+            val dispatcher = context.spawn(DispatcherActor(initialDrivers, driverMap, Map.empty, rideMonitor, blacklist, bank, pricingService), "dispatcher")
 
 
             // this one will be rejected by driver1
@@ -48,6 +65,14 @@ object SimulationSetup:
                 300.millis,
                 passenger1,
                 PassengerActor.RequestRide(Location(2.0, 1.0), Location(5.0, 5.0), dispatcher)
+            )
+
+            // let passenger without money request ride
+            // expected: driver 2 accepts, no money paid
+            context.scheduleOnce(
+                300.millis,
+                passenger2,
+                PassengerActor.RequestRide(Location(10.0, 1.0), Location(100.0, 5.0), dispatcher)
             )
 
             // schedule summary when everything should be done
