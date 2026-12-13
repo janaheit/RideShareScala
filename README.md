@@ -10,5 +10,6 @@ sbt 'Test / runMain Assignment2_Actors.actors.BankActorSpec' \
     'Test / runMain Assignment2_Actors.actors.PassengerActorSpec' \
     'Test / runMain Assignment2_Actors.actors.PricingServiceActorSpec' \
     'Test / runMain Assignment2_Actors.actors.DriverActorSpec' \
-    'Test / runMain Assignment2_Actors.actors.PassengerBlacklistActorSpec'
+    'Test / runMain Assignment2_Actors.actors.PassengerBlacklistActorSpec' \
+    'Test / runMain Assignment2_Actors.actors.RideMonitorActorSpec'
 ```
