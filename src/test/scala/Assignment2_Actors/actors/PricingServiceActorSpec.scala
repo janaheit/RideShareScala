@@ -3,6 +3,10 @@ package Assignment2_Actors.actors
 import Assignment2_Actors.domain_objects.*
 import akka.actor.testkit.typed.scaladsl.ActorTestKit
 
+/**
+  * Covers FR3: calculates a deterministic fare from pickup-to-drop-off Euclidean distance and returns
+  * the same fare for repeated requests.
+  */
 object PricingServiceActorSpec:
     def main(args: Array[String]): Unit =
         val testKit = ActorTestKit()

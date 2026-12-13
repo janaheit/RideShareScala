@@ -4,8 +4,10 @@ import Assignment2_Actors.domain_objects.*
 import akka.actor.testkit.typed.scaladsl.ActorTestKit
 
 /**
-  * Only testing added where the PassengerActor sends a message. RideRejected and RideCompleted only log
-  * and therefore do not require to be tested.
+  * Partly covers FR2: forwards a passenger's pickup and drop-off locations as a ride request to the Dispatcher.
+  *
+  * Note: Rejection and completion notifications, and the passenger's ability to request again after
+  * completion, are not verified here, since they depend on the DispatchActor.
   */
 object PassengerActorSpec:
     def main(args: Array[String]): Unit =

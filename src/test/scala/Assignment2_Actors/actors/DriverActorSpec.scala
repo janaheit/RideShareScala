@@ -3,6 +3,13 @@ package Assignment2_Actors.actors
 import Assignment2_Actors.domain_objects.*
 import akka.actor.testkit.typed.scaladsl.ActorTestKit
 
+/**
+  * Covers FR5: replies to an offer with acceptance or rejection, and remains able to accept a later offer
+  * after rejecting an earlier one.
+  *
+  * Note: his does not test the Dispatcher's retry order or prevent a rejected driver from receiving the
+  * same request again.
+  */
 object DriverActorSpec:
     def main(args: Array[String]): Unit =
         val testKit = ActorTestKit()

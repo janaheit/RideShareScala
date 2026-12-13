@@ -3,6 +3,10 @@ package Assignment2_Actors.actors
 import Assignment2_Actors.domain_objects.*
 import akka.actor.testkit.typed.scaladsl.ActorTestKit
 
+/**
+  * Covers FR8: rejects a fare exceeding available funds, accepts a fare within the balance, and rejects
+  * a duplicate charge for the same ride.
+  */
 object BankActorSpec:
     def main(args: Array[String]): Unit =
         val testKit = ActorTestKit()

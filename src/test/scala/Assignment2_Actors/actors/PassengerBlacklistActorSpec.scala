@@ -3,6 +3,9 @@ package Assignment2_Actors.actors
 import Assignment2_Actors.domain_objects.Passenger
 import akka.actor.testkit.typed.scaladsl.ActorTestKit
 
+/**
+  * Partly covers FR2: replies that a queried passenger is blacklisted or is not blacklisted.
+  */
 object PassengerBlacklistActorSpec:
     def main(args: Array[String]): Unit =
         val testKit = ActorTestKit()

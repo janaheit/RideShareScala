@@ -3,6 +3,10 @@ package Assignment2_Actors.actors
 import Assignment2_Actors.domain_objects.*
 import akka.actor.testkit.typed.scaladsl.BehaviorTestKit
 
+/**
+  * Covers FR10: records successful and failed completed rides, counts both, totals only successful fares,
+  * and ignores a duplicate ride completion.
+  */
 object RideMonitorActorSpec:
     def main(args: Array[String]): Unit =
         tracksCompletedRidesAndPaidSales()
