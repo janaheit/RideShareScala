@@ -89,13 +89,20 @@ final case class DispatchState(
                     
 
     def rejectRideForDriver(rideId: RideId, driverId: DriverId): Either[String, DispatchState] =
-        val newDrivers = drivers.map(driver => if driver.id == driverId then 
-            driver.rejectRide() match
-                case Left(reason) => return Left(reason)
-                case Right(updatedDriver) => updatedDriver 
-            else driver)
-        
-        Right(copy(
-            rejectedDriversForRide = rejectedDriversForRide.updated(rideId, rejectedDriversForRide.getOrElse(rideId, List.empty) :+ driverId),
-            drivers = newDrivers
-        ))
+        val updatedRejectedDrivers = rejectedDriversForRide.updated(
+            rideId,
+            rejectedDriversForRide.getOrElse(rideId, List.empty) :+ driverId
+        )
+
+        drivers.find(_.id == driverId) match
+            case Some(driver) =>
+                driver.rejectRide().map { updatedDriver =>
+                    copy(
+                        rejectedDriversForRide = updatedRejectedDrivers,
+                        drivers = drivers.map(d =>
+                            if d.id == driverId then updatedDriver else d
+                        )
+                    )
+                }
+            case None =>
+                Left(s"No driver found in the registry with id $driverId")

@@ -31,7 +31,6 @@ object DriverActor:
 
     private def driving(driver: Driver, acceptOffer: Ride => Boolean) : Behavior[DriverCommand] =
         Behaviors.receive { (context, message) => 
-            // todo
             message match
                 case OfferRequest(ride, replyTo) => 
                     context.log.info("Ride offer arrived for ride {} with passenger {}, starting process", ride.id, ride.passenger)
@@ -58,7 +57,7 @@ object DriverActor:
                                         context.log.error("Ride could not be rejected, because {}", reason)
                                         Behaviors.same
                                     case Right(finalDriver) =>
-                                        val updatedRide = ride.copy(driver = Some(finalDriver))
+                                        val updatedRide = ride.copy(driver = None)
                                         context.log.info("Rejecting offer for ride {} with passenger {}", updatedRide.id, updatedRide.passenger.id)
                                         replyTo ! DriverRejected(updatedRide)
                                         driving(finalDriver, acceptOffer)        
